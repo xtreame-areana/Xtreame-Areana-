@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Xtreme Arena</title>
+<style>
+*{box-sizing:border-box}:root{--a:#111111;--bg:#ffffff;--card:#f6f6f7;--tx:#111111;--mu:#555555;--bd:#c9c9cf;color-scheme:light}
+body{margin:0;background:var(--bg);color:var(--tx);font:15px/1.5 system-ui,sans-serif}
+header,main,footer{max-width:760px;margin:auto;padding:16px}
+h1{margin:0;font-family:'Arial Black',Impact,system-ui,sans-serif;font-weight:900;font-style:italic;text-transform:uppercase;color:var(--a);font-size:2.4rem;letter-spacing:2px;line-height:1.1}
+h2{margin:18px 0 8px;font-size:1.1rem;text-transform:uppercase;letter-spacing:1px;color:var(--tx)}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+button{background:var(--a);color:#fff;border:1px solid var(--a);border-radius:6px;padding:9px 13px;font-weight:700;cursor:pointer}
+button.o{background:#fff;color:var(--tx)}button:disabled{opacity:.4}
+.c{background:var(--card);border:1px solid var(--bd);border-left:5px solid var(--a);border-radius:8px;padding:14px;margin-bottom:12px;color:var(--tx)}
+.hero{background:color-mix(in srgb,var(--a) 10%,#fff);border:1px solid var(--a);border-radius:10px;padding:18px;margin:12px 0;text-align:center;color:var(--tx)}
+.big{font-size:1.5rem;font-weight:800;color:var(--tx)}
+input,select,textarea{width:100%;background:#fff;color:var(--tx);border:1px solid var(--bd);border-radius:6px;padding:9px;margin:3px 0 9px;font:inherit}
+input[type=color]{height:44px;padding:2px}
+label,small{color:var(--mu);font-size:13px}h3{margin:0 0 4px;color:var(--tx)}
+.r{display:flex;justify-content:space-between;gap:8px;align-items:center;margin:8px 0}
+.tag{display:inline-block;background:#fff;border:1px solid var(--a);border-radius:20px;padding:2px 10px;margin:2px;font-size:13px;color:var(--tx)}
+.ok{color:#15803d;font-weight:700}.wait{color:#b45309;font-weight:700}
+.pod{display:flex;gap:8px;align-items:flex-end;text-align:center;margin-bottom:12px}
+.pod div{flex:1;background:color-mix(in srgb,var(--a) 12%,#fff);border:1px solid var(--a);border-radius:8px;padding:10px;overflow-wrap:anywhere;color:var(--tx)}
+a.btn{display:inline-block;background:var(--a);color:#fff;padding:9px 13px;border-radius:6px;font-weight:700;text-decoration:none;margin-top:10px}img{max-width:220px;width:100%;background:#fff;border:1px solid var(--bd);border-radius:8px}summary{cursor:pointer;color:var(--a);font-weight:700}
+.done{opacity:.65}a{color:var(--a)}
+</style></head><body>
+<div id="net" style="display:none;background:#b91c1c;color:#fff;text-align:center;padding:6px;font-weight:700">You are offline. Changes will not be saved until you are back online.</div>
+<div id="toast" style="position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:#111;color:#fff;padding:10px 18px;border-radius:20px;font-weight:700;display:none;z-index:50"></div>
+<header><h1 id="name">Xtreme Arena</h1><small id="tag"></small><nav id="nav"></nav></header><main id="m">Loading…</main>
+<footer><small id="foot"></small></footer>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script>
+const CONFIG={apiKey:"AIzaSyBm3wbGcDyb0LY2nfCJsx3W7H6UGBsFgIc",authDomain:"xtreame-areana-ba017.firebaseapp.com",projectId:"xtreame-areana-ba017",appId:"1:260641164313:web:40fb291d439eeeda766e88"};
+firebase.initializeApp(CONFIG);
+const A=firebase.auth(),db=firebase.firestore(),$=s=>document.querySelector(s);
+let S={name:'Xtreme Arena',tagline:'Play. Win. Rule the Arena.',upi:'',qr:'',whatsapp:'',notice:'',accent:'#111111',rewards:'₹500 cash\nRedeem code\nFree entry',rules:''},
+T=[],slots=[],players=[],wins=[],regs=[],rooms={},me=null,admin=false,view='home',join=null,game='All',msg='',dirty=false,off=null,pend=null,authMode='in',atab='req',needName=false,bootId=0,cat='Solo',lb=[],PQ=[],busy=false,O=new Set(),RS={};
+const E=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const F=(n,l,v='',x='')=>`<label>${l}<input name="${n}" value="${E(v)}" ${x}></label>`;
+const list=q=>q.docs.map(d=>({id:d.id,...d.data()}));
+const NAME_RE=/^[A-Za-z0-9_.-]{3,20}$/,lc=s=>String(s||'').trim().toLowerCase(),BADNAME='Username must be 3 to 20 characters: letters, numbers, underscore (_), dot (.) or dash (-). No spaces.';
+async function nameTaken(n){try{return (await db.doc('usernames/'+lc(n)).get()).exists}catch(e){return false}}
+function toast(m,err){const t=$('#toast');t.textContent=m;t.style.background=err?'#b91c1c':'#111';t.style.display='block';clearTimeout(toast.h);toast.h=setTimeout(()=>{t.style.display='none'},err?5000:1800)}
+if(typeof addEventListener==='function'){addEventListener('offline',()=>{$('#net').style.display='block'});addEventListener('online',()=>{$('#net').style.display='none'})}
+const fe=e=>({'auth/email-already-in-use':'This email already has an account. Please use Login.','auth/invalid-credential':'Wrong email or password.','auth/wrong-password':'Wrong email or password.','auth/user-not-found':'Wrong email or password.','auth/weak-password':'Password must be at least 6 characters.','auth/invalid-email':'Please enter a valid email address.','permission-denied':'Not allowed. You may have already joined this match, or please log in again.'}[e.code]||e.message);
+const fail=e=>{msg=fe(e);render()},live=()=>{if(!dirty)render()};
+const fmt=w=>w?new Date(w).toLocaleString('en-IN',{weekday:'short',day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'Time to be announced';
+db.doc('config/site').onSnapshot(d=>{Object.assign(S,d.data());live()},fail);
+db.collection('tournaments').onSnapshot(q=>{T=list(q).sort((a,b)=>(a.when||'z').localeCompare(b.when||'z'));live()},fail);
+db.collection('slots').onSnapshot(q=>{slots=list(q);live()},fail);
+db.collection('players').onSnapshot(q=>{players=list(q);live()},fail);
+db.collection('board').onSnapshot(q=>{lb=list(q);live()},fail);
+db.collection('payqr').onSnapshot(q=>{PQ=list(q).sort((a,b)=>a.id.localeCompare(b.id));live()},fail);
+db.collection('winners').onSnapshot(q=>{wins=list(q);live()},fail);
+function watch(){const need=admin?['*']:regs.filter(r=>r.paid&&r.uid===me.uid).map(r=>r.tid);
+need.forEach(k=>{if(RS[k])return;RS[k]=(k==='*'?db.collection('rooms').onSnapshot(q=>{rooms={};q.docs.forEach(d=>rooms[d.id]=d.data());live()},()=>{}):db.doc('rooms/'+k).onSnapshot(d=>{rooms[k]=d.data();live()},()=>{}))})}
+async function boot(u){const id=++bootId;admin=false;needName=false;regs=[];rooms={};if(off)off();off=null;Object.values(RS).forEach(f=>f());RS={};
+if(u){try{admin=(await db.doc('admins/'+u.uid).get()).exists}catch(e){}
+if(!u.displayName)needName=true;else{try{const d=await db.doc('usernames/'+lc(u.displayName)).get();needName=!(d.exists&&d.data().uid===u.uid)}catch(e){needName=false}}
+if(id!==bootId)return;
+const c=db.collection('regs');off=(admin?c:c.where('uid','==',u.uid)).onSnapshot(q=>{regs=list(q);watch();live()},fail);watch()}render()}
+A.onAuthStateChanged(u=>{me=u;boot(u)});
+
+const sizeOf=t=>+t.teamSize>0?+t.teamSize:({Solo:1,Duo:2,Squad:4}[t.mode]||1),used=t=>slots.filter(s=>s.tid===t.id).reduce((a,s)=>a+(+s.n||1),0),left=t=>t.slots-used(t),total=t=>+t.fee||0;
+const activeQR=()=>{const a=PQ.filter(x=>x.on!==false&&(x.img||x.upi));return a.length?a:(S.qr||S.upi?[{id:'0',label:'Payment QR',img:S.qr,upi:S.upi}]:[])};
+const memb=r=>(r.members||[]).map(m=>E(m.n)+(m.i?' ['+E(m.i)+']':'')).join(', ')||(E(r.gid)+' '+E(r.mates)),amt=r=>+((T.find(t=>t.id===r.tid)||{}).fee)||0;
+const started=t=>t.when&&new Date(t.when)<=Date.now(),isDone=t=>wins.some(w=>w.id===t.id)||(t.when&&Date.now()>=new Date(t.when).getTime()+108e5),isLive=t=>started(t)&&!isDone(t);
+function card(t){const mine=me&&regs.find(r=>r.tid===t.id&&r.uid===me.uid),w=wins.find(x=>x.id===t.id),ps=players.filter(p=>p.tid===t.id),fin=isDone(t),st=started(t),l=left(t),rm=rooms[t.id];
+return `<div class="c ${fin?'done':''}"><h3>${E(t.title)} ${isLive(t)?'<span class="ok">● LIVE</span>':''}</h3><small>${E(t.game)} · ${E(t.mode)} · ${fmt(t.when)}</small>
+<div class="r"><span>Entry <b>₹${E(t.fee)}</b>${sizeOf(t)>1?' per team of '+sizeOf(t)+' players':''} · Prize <b>${E(t.prize)}</b>${t.prizes?'<br><small>🏆 '+E(t.prizes)+'</small>':''}<br><small>${Math.max(l,0)} of ${E(t.slots)} slots left${sizeOf(t)>1?' ('+Math.floor(Math.max(l,0)/sizeOf(t))+' teams)':''}</small></span>
+${fin?'<b>Finished</b>':mine?`<span class="${mine.paid?'ok':'wait'}">${mine.paid?'You are in ✓':'Waiting for approval'}</span>`:`<button data-join="${t.id}" ${l>=sizeOf(t)&&!st?'':'disabled'}>${st?'Started':l>=sizeOf(t)?'Join':'Full'}</button>`}</div>
+${w?`<p>🏆 Winner: <b>${E(w.who)}</b></p>`:''}
+${mine&&mine.paid&&!fin?(rm&&rm.roomId?`<div class="hero"><small>${E(t.game)} custom room (do not share)</small><div class="big">Room ID: ${E(rm.roomId)}</div><div>Password: <b>${E(rm.roomPass)}</b></div>${sizeOf(t)>1?'<a class="btn" target="_blank" href="https://wa.me/?text='+encodeURIComponent(t.game+' custom room - '+t.title+'\nRoom ID: '+rm.roomId+'\nPassword: '+rm.roomPass)+'">Share with my team on WhatsApp</a>':''}</div>`:'<p><small>🔒 Your '+E(t.game)+' room ID and password will appear here about 5 to 10 minutes before the match.</small></p>'):''}
+<details data-pid="${t.id}" ${O.has(t.id)?'open':''}><summary>Players (${ps.length})</summary>${ps.map(p=>`<span class="tag">${E(p.who)}${(p.members||[]).length>1?' <small>('+p.members.map(x=>E(x)).join(', ')+')</small>':''}</span>`).join('')||'<small>No confirmed players yet.</small>'}<br><small>Playing: ${E(t.game)}</small></details>
+${join===t.id&&!mine&&me?regForm(t):''}</div>`}
+function regForm(t){const sz=sizeOf(t),solo=sz===1,tot=total(t);let m='';for(let i=1;i<sz;i++)m+=`<div class="c">${F('m'+i+'n','Teammate '+(i+1)+' username (must be registered)','','required minlength="3" maxlength="20"')}${F('m'+i+'i','Teammate '+(i+1)+' in-game ID','','required')}</div>`;
+return `<form id="reg"><h3>Join: ${E(t.title)}</h3><div class="hero"><small>Total to pay${solo?'':' (one fee for the whole team of '+sz+')'}</small><div class="big">₹${tot}</div>${solo?'':'<small>You are the team leader: you pay once for all '+sz+' slots and add your teammates below.</small>'}</div>
+${solo?F('who','Your username',me.displayName,'required readonly'):F('who','Team name','','required')+F('leader','Your username (team leader)',me.displayName,'required readonly')}${F('gid','Your in-game ID (only the admin can see this)','','required')}${m}${F('phone','Your phone number','','required type="tel"')}
+<label>How will you pay?<select name="pay" id="pay"><option value="UPI">UPI (scan QR)</option><option value="Cash">Cash at the counter</option></select></label>
+<div id="upi"><p><b>Step 1.</b> Pay ₹${tot} using any QR below, or its UPI ID.</p>${activeQR().map(q=>`<div class="c"><b>${E(q.label||'Payment QR')}</b><br>${q.img?`<img src="${E(q.img)}" alt="QR">`:''}${q.upi?`<br>UPI ID: <b>${E(q.upi)}</b>`:''}</div>`).join('')||'<p class="wait">The admin has not added a QR yet. Please choose Cash.</p>'}<p><b>Step 2.</b> After paying, type the transaction ID (UTR).</p>${activeQR().length>1?`<label>Which QR did you pay?<select name="payTo">${activeQR().map(q=>`<option>${E(q.label||'Payment QR')}</option>`).join('')}</select></label>`:''}${F('utr','UPI transaction ID')}</div>
+<div id="cash" hidden><p>Give ₹${tot} in cash to the admin at the counter. Your request stays <b>pending</b> until the admin accepts it.</p></div>
+<button>Send join request</button></form>`}
+
+
+
+function home(){const n=T.find(t=>t.when&&new Date(t.when)>Date.now()&&!isDone(t)),up=T.filter(t=>!isDone(t)),past=T.filter(isDone).reverse();
+return `${S.notice?`<div class="c"><b>📢 ${E(S.notice)}</b></div>`:''}<div class="hero"><small>NEXT TOURNAMENT</small>${n?`<div class="big">${E(n.title)}</div><div>${E(n.game)} · ${fmt(n.when)}</div><div class="big" id="cd" data-w="${E(n.when)}"></div>`:'<div class="big">Coming soon</div><small>New matches will be announced here.</small>'}</div>
+<h2>Upcoming matches</h2>${up.map(card).join('')||'<small>No upcoming matches yet.</small>'}
+${past.length?`<h2>Finished matches</h2>${past.map(card).join('')}`:''}
+<div class="c"><h3>How it works</h3><ol><li>Pick a match and tap <b>Join</b>.</li><li>Pay by UPI QR or cash at the counter.</li><li>The admin accepts you and you appear in the players list.</li><li>Get the room ID, play, win and climb the leaderboard.</li></ol>${S.rules?`<p style="white-space:pre-line"><small>${E(S.rules)}</small></p>`:''}</div>`}
+
+const rank=c=>lb.filter(e=>e.cat===c).sort((a,b)=>(b.streak||0)-(a.streak||0)||(b.wins||0)-(a.wins||0)||String(a.name).localeCompare(String(b.name))).slice(0,100),catBar=()=>`<div class="r" style="justify-content:flex-start">${['Solo','Duo','Squad'].map(c=>`<button data-cat="${c}" ${cat===c?'':'class="o"'}>${c}</button>`).join(' ')}</div>`;
+function board(){const L=rank(cat),R=S.rewards.split('\n');
+return `<h2>Leaderboard</h2>${catBar()}<small>Top 100 ${cat==='Solo'?'players':cat==='Duo'?'duos':'squads'}. Ranked by winning streak, then total wins.</small>
+<div class="pod">${[1,0,2].map(i=>L[i]?`<div style="min-height:${[130,110,95][i]}px">${['🥇','🥈','🥉'][i]}<br><b>${E(L[i].name)}</b><br>🔥 ${L[i].streak||0} streak<br>${L[i].wins||0} wins<br><small>${E(R[i]||'')}</small></div>`:'').join('')}</div>
+<div class="c">${L.slice(3).map((p,i)=>`<div class="r"><span>#${i+4} ${E(p.name)}</span><b>🔥 ${p.streak||0} · ${p.wins||0} wins</b></div>`).join('')||(L.length?'Top 3 shown above.':'No winners yet. Be the first!')}</div>
+<div class="c"><h3>Giveaway rewards</h3>${R.map((r,i)=>r.trim()?`<div>#${i+1} ${E(r)}</div>`:'').join('')}</div>`}
+const loginForm=(h,sub)=>`<form id="login" class="c"><h3>${h}</h3><small>${authMode==='up'?'Create your free account. Use a real email so you can reset your password later.':sub}</small><br><br>${authMode==='up'?F('nick','Choose a username (letters, numbers, _ . -)','','required minlength="3" maxlength="20"'):''}${F('email','Email','','type="email" required')}${F('pw','Password (at least 6 characters)','','type="password" required minlength="6"')}<label><input type="checkbox" id="showpw" style="width:auto;margin:0 6px 0 0">Show password</label><br><br><button>${authMode==='up'?'Create account':'Login'}</button> <button type="button" class="o" data-mode="${authMode==='up'?'in':'up'}">${authMode==='up'?'I already have an account':'New here? Create account'}</button> ${authMode==='in'?'<button type="button" class="o" data-reset="1">Forgot password</button>':''}</form>`;
+function account(){if(me)return `${needName?`<form id="uname" class="c"><h3>Choose your username</h3><small>Letters, numbers, underscore (_), dot (.) or dash (-), 3 to 20 characters. It must be unique.</small>${F('uname','Username','','required minlength="3" maxlength="20"')}<button>Save username</button></form>`:''}<div class="c"><h3>${E(me.displayName||me.email)}</h3><small>${E(me.email)}</small><p>Tournament wins: ${wins.filter(w=>w.uid===me.uid).length}</p>
+${regs.filter(r=>r.uid===me.uid).map(r=>`<div class="r"><span>${E(r.title)}</span><span class="${r.paid?'ok':'wait'}">${r.paid?'Confirmed':'Pending'}</span></div>`).join('')||'<small>You have not joined any match yet.</small>'}
+<br><br><button data-out="1" class="o">Log out</button></div>`;
+return loginForm('Player login','Log in to join matches and see your room details.')}
+function panel(){if(!me)return loginForm('Admin login','Log in with your admin email and password. First time? Tap Create account, then set it up as admin with your setup code.');
+if(!admin)return `<form id="setup" class="c"><h3>Set up admin</h3><p>You are logged in as <b>${E(me.email)}</b>. If you are the owner, enter your admin setup code to make this account the admin.</p>${F('code','Admin setup code','','required autocomplete="off" autocapitalize="characters"')}<button>Make me admin</button><p><small>Players do not need this. Use the Tournaments tab to join matches.</small></p></form>`;
+const pend=regs.filter(r=>!r.paid),ok=regs.filter(r=>r.paid);
+const tabs=[['req','Requests'+(pend.length?' ('+pend.length+')':'')],['tour','Tournaments'],['prize','Leaderboard'],['pay','Payments'],['set','Settings']];
+const bar=`<div class="r" style="justify-content:flex-start;flex-wrap:wrap">${tabs.map(([k,l])=>`<button data-atab="${k}" ${atab===k?'':'class="o"'}>${l}</button>`).join('')}</div>`;
+const tf=t=>`<form class="c edit" data-id="${t.id}">${t.id?'':'<h3>Add a new tournament</h3>'}${F('game','Game (pick or type)',t.game,'required list="games"')}${F('title','Title',t.title,'required')}<label>Mode (Solo = 1 slot, Duo = 2 slots, Squad = 4 slots)<select name="mode">${['Solo','Duo','Squad'].map(m=>`<option ${m===t.mode?'selected':''}>${m}</option>`).join('')}</select></label>${F('fee','Entry fee ₹ (Solo: per player. Duo and Squad: one fee per team)',t.fee,'type="number" min="0" required')}${F('prize','Prize pool (example: ₹1,500)',t.prize)}${F('prizes','Prize details (optional, example: 1st ₹1,000 / 2nd ₹500)',t.prizes)}${F('when','Date and time',t.when,'type="datetime-local" required')}${F('slots','Total player slots (a Squad uses 4 slots)',t.slots,'type="number" min="1" required')}${F('teamSize','Players per team (empty = automatic: Solo 1, Duo 2, Squad 4)',t.teamSize||'','type="number" min="1" max="6"')}${F('roomId','Room ID / name (add it 5-10 minutes before the match)',(rooms[t.id]||{}).roomId)}${F('roomPass','Room password (only confirmed players see it)',(rooms[t.id]||{}).roomPass)}<button>${t.id?'Save changes':'Add tournament'}</button> ${t.id?`<button type="button" class="o" data-copy="${t.id}">Copy for next week</button> <button type="button" class="o" data-del="${t.id}">Delete</button>`:''}</form>`;
+let body='';
+if(atab==='req')body=`<h2>Join requests (${pend.length})</h2><div class="c">${pend.map(r=>`<div class="r"><span><b>${E(r.who)}</b><br><small>${E(r.title)} · ${E(r.pay)} ${E(r.utr)} · ${E(r.phone)} · Collect ₹${amt(r)}<br>${memb(r)}</small></span><span><button data-ok="${r.id}">Accept</button> <button class="o" data-no="${r.id}">Reject</button></span></div>`).join('')||'<small>No pending requests.</small>'}</div>
+<form id="cashf" class="c"><h3>Add a cash player</h3><label>Tournament<select name="tid">${T.map(t=>`<option value="${t.id}">${E(t.title)}</option>`).join('')}</select></label>${F('who','Username or team name','','required')}${F('members','All member usernames, comma separated (optional, for teams)')}${F('phone','Phone')}<button>Add as confirmed</button></form>
+<h2>Confirmed players (${ok.length})</h2><div class="c">${ok.map(r=>`<div class="r"><span>${E(r.who)} <small>${E(r.title)}<br>${memb(r)}</small></span><span><button data-win="${r.id}">Won</button> <button class="o" data-no="${r.id}">Remove</button></span></div>`).join('')||'<small>None yet.</small>'}</div>
+<div class="c"><h3>Winners</h3>${wins.map(w=>`<div class="r"><span>${E(w.who)} <small>${E(w.title)}</small></span><button class="o" data-unwin="${w.id}">Undo</button></div>`).join('')||'<small>None yet.</small>'}</div>`;
+else if(atab==='tour')body=`<datalist id="games">${[...new Set(['Free Fire MAX','BGMI','FIFA','eFootball','COD Mobile','Valorant',...T.map(t=>t.game)])].map(g=>`<option value="${E(g)}">`).join('')}</datalist>${tf({id:'',mode:'Solo',slots:25})}<h2>Your tournaments (${T.length})</h2><small>Tap a tournament to edit its game, mode, entry fee, prize, time, slots and room details.</small><br><br>${T.map(t=>`<details data-pid="e${t.id}" ${O.has('e'+t.id)?'open':''}><summary>${E(t.title)} · ${E(t.mode)} · Entry ₹${E(t.fee)} · Prize ${E(t.prize)}</summary><br>${tf(t)}</details>`).join('')||'<small>No tournaments yet.</small>'}`;
+else if(atab==='prize'){const R=S.rewards.split('\n');body=`<form id="rew" class="c"><h3>Leaderboard prizes</h3><small>Shown on the leaderboard for the players with the most wins. Leave a box empty to skip that rank.</small><br><br>${[1,2,3,4,5].map(i=>F('r'+i,['1st','2nd','3rd','4th','5th'][i-1]+' place prize',R[i-1]||'')).join('')}<button>Save prizes</button></form><div class="c"><small>Each match has its own entry fee and prize pool. Change those in the Tournaments tab.</small></div><h2>Leaderboard standings</h2>${catBar()}<small>Wins and streak update automatically when you tap Won. Change them here to arrange the leaderboard yourself.</small><br><br>${rank(cat).map(e=>`<form class="c" data-lb="${e.id}"><b>${E(e.name)}</b><div class="r"><label>Wins<input name="wins" type="number" min="0" value="${e.wins||0}"></label><label>Streak<input name="streak" type="number" min="0" value="${e.streak||0}"></label></div><button>Save</button> <button type="button" class="o" data-lbdel="${e.id}">Remove</button></form>`).join('')||'<small>No entries yet.</small>'}<form id="lbadd" class="c"><h3>Add a player or team to ${cat}</h3>${F('name','Username or team name','','required')}<div class="r"><label>Wins<input name="wins" type="number" min="0" value="0"></label><label>Streak<input name="streak" type="number" min="0" value="0"></label></div><button>Add</button></form>`}
+else if(atab==='pay'){const pf=id=>{const q=PQ.find(x=>x.id===id)||{};return `<form class="c" data-pq="${id}"><h3>QR code ${id}</h3>${F('label','Name shown to players (example: PhonePe main)',q.label)}${F('upi','UPI ID',q.upi)}${q.img?`<img src="${E(q.img)}" alt="QR ${id}"><br>`:'<small>No QR image yet.</small><br>'}<label>${q.img?'Replace QR image':'Upload QR image'}<input type="file" name="file" accept="image/*"></label><label><input type="checkbox" name="on" style="width:auto;margin:0 6px 0 0" ${q.on!==false?'checked':''}>Show this QR to players</label><br><br><button>Save QR ${id}</button> ${q.id?`<button type="button" class="o" data-pqdel="${id}">Remove</button>`:''}</form>`};body=`<h2>UPI payment QR codes</h2><small>Add up to 3 QR codes. Players pick one, pay, and enter the transaction ID. You can replace or hide any QR at any time.</small><br><br>${['1','2','3'].map(pf).join('')}<div class="c"><small>Cash: players send you a request. When you accept it in the Requests tab, they get their slots.</small></div>`}
+else body=`<form id="set" class="c"><h3>Site settings</h3>${F('name','Site name',S.name)}${F('tagline','Tagline',S.tagline)}<label>Theme colour<input type="color" name="accent" value="${E(S.accent||'#111111')}"></label>${F('notice','Announcement (shown on the home page)',S.notice)}${F('whatsapp','WhatsApp number with country code (91...)',S.whatsapp)}<label>Rules shown on home page<textarea name="rules" rows="4">${E(S.rules)}</textarea></label><br><button>Save settings</button></form><div class="c"><h3>Backup</h3><small>Everything you change is saved online automatically. You can also download a copy of your data (tournaments, requests, players, leaderboard) as a file.</small><br><br><button type="button" data-backup="1">Download backup</button></div>`;
+return bar+body}
+
+function render(){dirty=false;const y=scrollY;document.documentElement.style.setProperty('--a',S.accent||'#111111');$('#name').textContent=S.name;$('#tag').textContent=S.tagline;document.title=S.name;
+$('#foot').innerHTML=S.whatsapp?`Questions? <a style="color:var(--a)" href="https://wa.me/${E(String(S.whatsapp).replace(/\D/g,''))}">Chat on WhatsApp</a>`:'';
+$('#nav').innerHTML=[['home','Tournaments'],['board','Leaderboard'],['account',me?'My account':'Login'],['admin','Admin'+(admin&&regs.some(r=>!r.paid)?' ('+regs.filter(r=>!r.paid).length+')':'')]].map(([v,l])=>`<button data-v="${v}" ${view===v?'':'class="o"'}>${l}</button>`).join('');
+$('#m').innerHTML=(msg?`<div class="c">${E(msg)}</div>`:'')+(view==='board'?board():view==='admin'?panel():view==='account'?account():home());tick();scrollTo(0,y);dirty=!!join}
+function tick(){const c=$('#cd');if(!c)return;const ms=new Date(c.dataset.w)-Date.now();if(ms<=0){c.textContent='Starting now';return}
+const d=Math.floor(ms/864e5),h=Math.floor(ms/36e5)%24,m=Math.floor(ms/6e4)%60,s=Math.floor(ms/1e3)%60;c.textContent=`${d}d ${h}h ${m}m ${s}s`}
+setInterval(tick,1000);setInterval(()=>{if(!dirty)render()},60000);
+const shrink=file=>new Promise((ok,no)=>{const i=new Image();i.onload=()=>{const k=Math.min(1,600/Math.max(i.width,i.height)),c=document.createElement('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);ok(c.toDataURL('image/png'))};i.onerror=()=>no(Error('Could not read that image'));i.src=URL.createObjectURL(file)});
+const gameOf=id=>(T.find(t=>t.id===id)||{}).game||'Other';
+function addReg(id,data,paid){const b=db.batch();b.set(db.doc('regs/'+id),data);if(paid){b.set(db.doc('slots/'+id),{tid:data.tid,n:data.size||1});b.set(db.doc('players/'+id),{tid:data.tid,who:data.who,members:(data.members||[]).map(x=>x.n),game:gameOf(data.tid),uid:data.uid||''})}return b.commit()}
+function dropReg(id){const b=db.batch();['regs','slots','players'].forEach(c=>b.delete(db.doc(c+'/'+id)));return b.commit()}
+
+document.addEventListener('change',e=>{const f=e.target.form;if(!f)return;const ok=f.dataset.id||f.dataset.lb||f.dataset.pq||f.id==='set'||f.id==='rew';if(!ok||busy)return;if(f.checkValidity&&!f.checkValidity())return;f.dataset.autosave='1';if(f.requestSubmit)f.requestSubmit();else f.dispatchEvent(new Event('submit',{cancelable:true}))});
+document.addEventListener('toggle',e=>{const id=e.target.dataset&&e.target.dataset.pid;if(id)e.target.open?O.add(id):O.delete(id)},true);
+document.addEventListener('input',e=>{if(e.target.id==='game'){game=e.target.value;render()}else if(e.target.id==='showpw'){document.querySelectorAll('input[name=pw]').forEach(i=>i.type=e.target.checked?'text':'password')}else if(e.target.id==='pay'){const u=e.target.value==='UPI';$('#upi').hidden=!u;$('#cash').hidden=u}else dirty=true});
+document.addEventListener('click',async e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;if(busy)return;busy=true;const sl=setTimeout(()=>toast('Still saving... check your internet connection',true),8000),rs=setTimeout(()=>{busy=false},20000);msg='';
+try{if(d.v){view=d.v;join=null}
+else if(d.join){if(me&&needName){view='account';msg='Please choose your username first.'}else if(me)join=d.join;else{pend=d.join;view='account';msg='Please log in or create an account to join.'}}
+else if(d.out){join=null;await A.signOut();view='home'}
+else if(d.mode){authMode=d.mode}
+else if(d.atab){atab=d.atab}
+else if(d.copy){const t=T.find(x=>x.id===d.copy),nt={...t};delete nt.id;if(t.when){const w=new Date(t.when),p2=n=>String(n).padStart(2,'0');w.setDate(w.getDate()+7);nt.when=`${w.getFullYear()}-${p2(w.getMonth()+1)}-${p2(w.getDate())}T${p2(w.getHours())}:${p2(w.getMinutes())}`}await db.collection('tournaments').doc().set(nt);msg='Copied for next week. Open the new copy to change anything.'}
+else if(d.reset){const em=b.form.email.value.trim();if(!em)throw Error('Type your email above first, then tap Forgot password.');await A.sendPasswordResetEmail(em);msg='Password reset link sent to your email.'}
+else if(d.del){if(!d.sure){b.dataset.sure=1;b.textContent='Tap again to delete';return}const id=d.del,bt=db.batch();bt.delete(db.doc('tournaments/'+id));bt.delete(db.doc('rooms/'+id));bt.delete(db.doc('winners/'+id));regs.filter(r=>r.tid===id).forEach(r=>['regs','slots','players'].forEach(c=>bt.delete(db.doc(c+'/'+r.id))));await bt.commit()}
+else if(d.ok){const r=regs.find(x=>x.id===d.ok);if(!r)throw Error('That request is no longer there. Please refresh the page.');if(r.paid)throw Error('This request is already accepted.');const t=T.find(x=>x.id===r.tid);if(!t)throw Error('That tournament was deleted.');const sz=+r.size||1;if(left(t)<sz)throw Error('Not enough slots left. Reject this request or add more slots to the tournament.');const b2=db.batch();b2.update(db.doc('regs/'+r.id),{paid:true});b2.set(db.doc('slots/'+r.id),{tid:r.tid,n:sz});b2.set(db.doc('players/'+r.id),{tid:r.tid,who:r.who,members:(r.members||[]).map(x=>x.n),game:t.game,uid:r.uid||''});await b2.commit();msg='Accepted. '+sz+' slot'+(sz>1?'s':'')+' given to '+r.who+'.'}
+else if(d.no){if(!d.sure){b.dataset.sure=1;b.textContent='Tap again to confirm';return}await dropReg(d.no);msg='Removed.'}
+else if(d.win){const r=regs.find(r=>r.id===d.win),t=T.find(x=>x.id===r.tid)||{},c=t.mode||'Solo',key=c+'__'+lc(r.who),b=db.batch();if(wins.some(w=>w.id===r.tid))throw Error('This tournament already has a winner. Tap Undo first to change it.');
+b.set(db.doc('winners/'+r.tid),{who:r.who,uid:r.uid||'',title:r.title,game:gameOf(r.tid),cat:c});
+lb.filter(e=>e.cat===c&&e.id!==key&&e.streak>0).forEach(e=>b.update(db.doc('board/'+e.id),{streak:0}));
+const cur=lb.find(e=>e.id===key)||{wins:0,streak:0,best:0},st=(cur.streak||0)+1;
+b.set(db.doc('board/'+key),{cat:c,name:r.who,owner:cur.owner||r.uid||'',wins:(cur.wins||0)+1,streak:st,best:Math.max(cur.best||0,st)});await b.commit();msg='Winner saved and leaderboard updated.'}
+else if(d.cat){cat=d.cat}
+else if(d.backup){const data={exportedAt:new Date().toISOString(),settings:S,tournaments:T,requests:regs,players,winners:wins,leaderboard:lb,paymentQRs:PQ.map(({img,...q})=>q)};const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data,null,1)],{type:'application/json'}));a.download='xtreme-arena-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();msg='Backup downloaded.'}
+else if(d.lbdel){if(!d.sure){b.dataset.sure=1;b.textContent='Tap again to confirm';return}await db.doc('board/'+d.lbdel).delete()}
+else if(d.pqdel){if(!d.sure){b.dataset.sure=1;b.textContent='Tap again to confirm';return}await db.doc('payqr/'+d.pqdel).delete();msg='QR removed.'}
+else if(d.unwin){if(!d.sure){b.dataset.sure=1;b.textContent='Tap again to confirm';return}const w=wins.find(x=>x.id===d.unwin),key=(w.cat||'Solo')+'__'+lc(w.who),e=lb.find(x=>x.id===key),b=db.batch();b.delete(db.doc('winners/'+d.unwin));if(e)b.update(db.doc('board/'+key),{wins:Math.max(0,(e.wins||1)-1),streak:Math.max(0,(e.streak||1)-1)});await b.commit()}
+else return;render();if(d.v)scrollTo(0,0)}catch(x){fail(x)}finally{clearTimeout(sl);clearTimeout(rs);busy=false}});
+document.addEventListener('submit',async e=>{e.preventDefault();const f=e.target,v=Object.fromEntries(new FormData(f));msg='Saved.';const auto=f.dataset.autosave==='1';delete f.dataset.autosave;if(busy)return;busy=true;const sl=setTimeout(()=>toast('Still saving... check your internet connection',true),8000),rs=setTimeout(()=>{busy=false},20000);
+try{if(f.id==='login'){if(authMode==='up'){const nick=String(v.nick||'').trim();if(!NAME_RE.test(nick))throw Error(BADNAME);if(await nameTaken(nick))throw Error('That username is already taken. Please choose another.');const c=await A.createUserWithEmailAndPassword(v.email,v.pw);try{await db.doc('usernames/'+lc(nick)).set({uid:c.user.uid})}catch(x){try{await c.user.delete()}catch(e){}throw Error('That username is already taken. Please choose another.')}await c.user.updateProfile({displayName:nick});await boot(c.user)}else await A.signInWithEmailAndPassword(v.email,v.pw);view=pend?'home':view==='admin'?'admin':'home';msg='';join=pend;pend=null}
+else if(f.id==='setup'){try{const cd=v.code.trim().toUpperCase(),b=db.batch();b.set(db.doc('admins/'+me.uid),{code:cd});b.set(db.doc('meta/adminSetup'),{code:cd});await b.commit()}catch(x){throw Error('Setup failed. The setup code is wrong, an admin already exists, or the newest firestore.rules are not published yet.')}await boot(me);msg='You are now the admin. Welcome!'}
+else if(f.id==='rew'){const arr=[1,2,3,4,5].map(i=>(v['r'+i]||'').trim());while(arr.length&&!arr[arr.length-1])arr.pop();await db.doc('config/site').set({rewards:arr.join('\n')},{merge:true})}
+else if(f.dataset.pq){const id=f.dataset.pq,file=f.file&&f.file.files[0];let img=(PQ.find(x=>x.id===id)||{}).img||'';if(file)img=await shrink(file);if(!img&&!String(v.upi||'').trim())throw Error('Add a QR image or a UPI ID.');await db.doc('payqr/'+id).set({label:String(v.label||'').trim()||('QR '+id),upi:String(v.upi||'').trim(),img,on:!!v.on});msg='QR '+id+' saved.'}
+else if(f.dataset.lb){const e=lb.find(x=>x.id===f.dataset.lb),st=+v.streak||0;await db.doc('board/'+e.id).update({wins:+v.wins||0,streak:st,best:Math.max(e.best||0,st)})}
+else if(f.id==='lbadd'){const st=+v.streak||0,nm=String(v.name).trim();await db.doc('board/'+cat+'__'+lc(nm)).set({cat,name:nm,wins:+v.wins||0,streak:st,best:st})}
+else if(f.id==='uname'){const n=String(v.uname).trim();if(!NAME_RE.test(n))throw Error(BADNAME);if(await nameTaken(n))throw Error('That username is already taken. Please choose another.');await db.doc('usernames/'+lc(n)).set({uid:me.uid});await me.updateProfile({displayName:n});needName=false;msg='Username saved.'}
+else if(f.id==='reg'){const t=T.find(t=>t.id===join),sz=sizeOf(t),lead=me.displayName;
+if(needName)throw Error('Please choose your username in My account first.');
+if(v.pay==='UPI'&&!v.utr.trim())throw Error('Please enter the UPI transaction ID.');
+if(left(t)<sz)throw Error('Not enough slots left for this team.');
+const who=sz===1?lead:String(v.who).trim(),nm=[lead];for(let i=1;i<sz;i++)nm.push(String(v['m'+i+'n']).trim());
+for(const n of nm)if(!NAME_RE.test(n))throw Error('Username "'+n+'" is not valid. Use 3 to 20 letters, numbers, _ . or -');
+if(sz>1){const k=(t.mode||'Squad')+'__'+lc(who),e0=lb.find(x=>x.id===k);if((e0&&e0.owner&&e0.owner!==me.uid)||players.some(p=>p.tid===t.id&&lc(p.who)===lc(who)&&p.uid!==me.uid))throw Error('The team name "'+who+'" is already used by another team. Please choose a different name.')}
+const low=nm.map(lc);if(new Set(low).size<low.length)throw Error('Each player needs a different username.');
+for(const n of nm.slice(1))if(!(await nameTaken(n)))throw Error('Username "'+n+'" is not registered. Ask your teammate to create an account with this exact username first.');
+const taken=players.filter(p=>p.tid===t.id).flatMap(p=>(p.members&&p.members.length?p.members:[p.who]).map(lc));const dup=low.find(x=>taken.includes(x));if(dup)throw Error('The username "'+dup+'" is already confirmed in this match.');
+const members=nm.map((n,i)=>({n,i:i===0?v.gid:v['m'+i+'i']}));
+await addReg(t.id+'_'+me.uid,{who,members,gid:v.gid,phone:v.phone,pay:v.pay,utr:v.utr||'',payTo:v.pay==='UPI'?(v.payTo||(activeQR()[0]||{}).label||''):'',size:sz,tid:t.id,uid:me.uid,title:t.title,paid:false,at:Date.now()},false);join=null;msg=v.pay==='Cash'?'Request sent! Pay ₹'+total(t)+' in cash to the admin. You get your slot after the admin accepts.':'Request sent! You get your slot after the admin checks your UPI payment.'}
+else if(f.id==='cashf'){const t=T.find(t=>t.id===v.tid);if(!t)throw Error('Add a tournament first.');const sz=sizeOf(t);if(left(t)<sz)throw Error('Not enough slots left in this tournament.');const list=(v.members||'').split(',').map(x=>x.trim()).filter(Boolean),mem=(list.length?list:[v.who]).map(n=>({n,i:''}));await addReg(t.id+'_w'+Date.now(),{who:v.who,members:mem,gid:'',phone:v.phone,pay:'Cash',utr:'',size:sz,uid:'',tid:t.id,title:t.title,paid:true,at:Date.now()},true)}
+else if(f.id==='set'){delete v.file;await db.doc('config/site').set(v,{merge:true})}
+else{const room={roomId:v.roomId,roomPass:v.roomPass};delete v.roomId;delete v.roomPass;v.fee=+v.fee;v.slots=+v.slots;v.teamSize=+v.teamSize||0;if(!(v.fee>=0))throw Error('Entry fee must be 0 or more.');if(!(v.slots>=1))throw Error('Total slots must be at least 1.');const old=f.dataset.id?T.find(x=>x.id===f.dataset.id):null;if(old){if(v.slots<used(old))throw Error('Total slots cannot be less than the '+used(old)+' slots already confirmed.');if(sizeOf(v)!==sizeOf(old)&&(used(old)>0||regs.some(r=>r.tid===old.id)))throw Error('You cannot change the mode or team size after players have joined. Add a new tournament instead.')}const c=db.collection('tournaments'),ref=f.dataset.id?c.doc(f.dataset.id):c.doc();await ref.set(v);if(room.roomId||room.roomPass||f.dataset.id)await db.doc('rooms/'+ref.id).set(room)}
+if(auto){msg='';if(f.dataset.pq)render();toast('Saved ✓')}else{render();scrollTo(0,0)}}catch(x){msg=fe(x);if(auto)toast(msg,true);f.querySelectorAll('.err').forEach(x=>x.remove());const n=document.createElement('div');n.className='c err';n.textContent=msg;f.prepend(n)}finally{clearTimeout(sl);clearTimeout(rs);busy=false}});
+</script></body></html>
